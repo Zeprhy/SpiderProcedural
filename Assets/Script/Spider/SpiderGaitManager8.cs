@@ -11,62 +11,36 @@ public class SpiderGaitManager8 : MonoBehaviour
     [Header("Sensitivitas Langkah")]
     public float stepDistance = 0.75f;
 
-    private SpiderHybridController hybirdController;
+    private SpiderHybridController hybridController;
     private int activeGroup = 0;
     private Vector3 lastBodyPos;
     private Vector3 currentVelocity;
+    private bool gaitEnabled = true;
 
     void Start()
     {
         lastBodyPos = transform.position;
-        hybirdController =  GetComponent<SpiderHybridController>();
+        hybridController = GetComponent<SpiderHybridController>();
     }
 
     void Update()
     {
+        if (!gaitEnabled) return;
 
-        if (hybirdController != null && hybirdController.CurrentState == SpiderHybridController.MovementState.Airborne)
+        if (hybridController != null &&
+            (hybridController.CurrentState == SpiderHybridController.MovementState.Airborne ||
+             hybridController.CurrentState == SpiderHybridController.MovementState.Transition))
             return;
 
-        // Hitung arah gerak badan nyata per frame
         Vector3 frameMove = transform.position - lastBodyPos;
-        // frameMove.y = 0f;
         if (Time.deltaTime > 0f)
             currentVelocity = frameMove / Time.deltaTime;
         lastBodyPos = transform.position;
 
         Vector3 moveDirection = currentVelocity.normalized;
 
-        // Cek apakah ada kaki yang masih melayang
-        bool isGroupAStepping = false;
-        if (groupA != null)
-        {
-            for (int i = 0; i < groupA.Length; i++)
-            {
-                if (groupA[i] != null && groupA[i].IsStepping)
-                {
-                    isGroupAStepping = true;
-                    break;
-                }
-            }
-        }
+        if (IsGroupStepping(groupA) || IsGroupStepping(groupB)) return;
 
-        bool isGroupBStepping = false;
-        if (groupB != null)
-        {
-            for (int i = 0; i < groupB.Length; i++)
-            {
-                if (groupB[i] != null && groupB[i].IsStepping)
-                {
-                    isGroupBStepping = true;
-                    break;
-                }
-            }
-        }
-
-        if (isGroupAStepping || isGroupBStepping) return;
-
-        
         if (activeGroup == 0)
         {
             if (ShouldGroupStep(groupA))
@@ -75,31 +49,69 @@ public class SpiderGaitManager8 : MonoBehaviour
                 activeGroup = 1;
             }
         }
-        
-        else if (activeGroup == 1)
+        else if (ShouldGroupStep(groupB))
         {
-            if (ShouldGroupStep(groupB))
-            {
-                TriggerGroupStep(groupB, moveDirection);
-                activeGroup = 0;
-            }
+            TriggerGroupStep(groupB, moveDirection);
+            activeGroup = 0;
         }
+    }
+
+    public void SetGaitEnabled(bool enabled)
+    {
+        gaitEnabled = enabled;
+        if (enabled)
+            lastBodyPos = transform.position;
+    }
+
+    public void ReplantAll()
+    {
+        ReplantGroup(groupA);
+        ReplantGroup(groupB);
+        activeGroup = 0;
+        lastBodyPos = transform.position;
+    }
+
+    void ReplantGroup(SpiderLeg[] group)
+    {
+        if (group == null) return;
+
+        for (int i = 0; i < group.Length; i++)
+        {
+            if (group[i] != null)
+                group[i].ForceReplant();
+        }
+    }
+
+    bool IsGroupStepping(SpiderLeg[] group)
+    {
+        if (group == null) return false;
+
+        for (int i = 0; i < group.Length; i++)
+        {
+            if (group[i] != null && group[i].IsStepping)
+                return true;
+        }
+
+        return false;
     }
 
     bool ShouldGroupStep(SpiderLeg[] group)
     {
         if (group == null) return false;
+
         for (int i = 0; i < group.Length; i++)
         {
             if (group[i] != null && group[i].GetHorizontalDistance() > stepDistance)
                 return true;
         }
+
         return false;
     }
 
     void TriggerGroupStep(SpiderLeg[] group, Vector3 moveDir)
     {
         if (group == null) return;
+
         for (int i = 0; i < group.Length; i++)
         {
             if (group[i] != null)
